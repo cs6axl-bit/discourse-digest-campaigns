@@ -724,6 +724,8 @@ module ::DigestCampaigns
 
       val = user_topic_email_value(user_id, topic_id_context, email_id)
 
+      params = with_widitrade_email_tag(params, user_id, topic_id_context, email_id)
+
       if val.empty?
         uri.query = URI.encode_www_form(with_clickbank_postback_ids(uri, params, user_id, email_id))
         return uri.to_s
@@ -740,6 +742,24 @@ module ::DigestCampaigns
       uri.to_s
     rescue
       url
+    end
+
+    # WidiTrade (2026-12-05): its event / sale postbacks pass back ONLY $widipub_custom1, so on WidiTrade links (any host, the
+    # query has widipub_id=) set widipub_custom1 = "<user_id>-<topic_id or 0>-<email_id>" (replaces the campaign's link code).
+    # The postback lands as key=<that>; Postgres trigger affiliate_postbacks_key_fill fills email_id / user_id and affstats.php
+    # maps the email id back to its campaign, so scanner hits can be hidden and sales tied to one email. No ids → untouched.
+    WIDITRADE_CUSTOM_PARAM = "widipub_custom1"
+
+    def self.with_widitrade_email_tag(params, user_id, topic_id_context, email_id)
+      return params unless params.any? { |k, _| k == "widipub_id" }
+      uid = user_id.to_s
+      eid = email_id.to_s
+      tid = topic_id_context.to_s
+      return params unless uid.match?(/\A\d{1,20}\z/) && eid.match?(/\A\d{1,30}\z/)
+      tid = "0" unless tid.match?(/\A\d{1,20}\z/)
+      params.reject { |k, _| k == WIDITRADE_CUSTOM_PARAM } + [[WIDITRADE_CUSTOM_PARAM, "#{uid}-#{tid}-#{eid}"]]
+    rescue
+      params
     end
 
     # ClickBank S2S postback attribution (2026-10-20). ClickBank only passes back hop-link params it knows:
