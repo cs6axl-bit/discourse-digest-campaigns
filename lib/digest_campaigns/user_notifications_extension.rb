@@ -1504,8 +1504,18 @@ module ::DigestCampaigns
         @preheader_text = "Campaign Digest"
       end
 
+      # RAW HTML mode (1.13.0, owner 2026-12-10, for the Jungle Labs emails): a custom HTML body that contains the marker
+      # <!--dc:raw--> is sent exactly as written: no forum logo, no dividers, no visible preheader lines, no unsubscribe block.
+      # The only change is that every {{unsubscribe_url}} in it becomes this recipient's unsubscribe URL, so the email's own
+      # footer can carry the link (the List-Unsubscribe header is still added by build_email). Link tracking params and the
+      # domain swap below still run as for every campaign.
+      raw_html = has_custom_html && custom_html_body.to_s.include?("<!--dc:raw-->")
+
       html =
-        if has_custom_html
+        if raw_html
+          raw_unsub_url = "#{Discourse.base_url}/email/unsubscribe/#{@unsubscribe_key}"
+          custom_html_body.to_s.gsub("<!--dc:raw-->", "").gsub("{{unsubscribe_url}}", ERB::Util.html_escape(raw_unsub_url))
+        elsif has_custom_html
           # -------------------------------------------------
           # HTML-body campaigns wrapper
           # -------------------------------------------------
@@ -1651,6 +1661,8 @@ module ::DigestCampaigns
       if has_custom_html
         # Plain-text fallback for custom HTML
         txt = custom_html_body.to_s
+        # full HTML documents (raw mode): keep CSS / title / scripts out of the text part
+        txt = txt.gsub(%r{<head\b.*?</head>}mi, " ").gsub(%r{<(style|script)\b.*?</\1>}mi, " ")
         if Nokogiri
           txt = Nokogiri::HTML(txt).text.to_s
         else
