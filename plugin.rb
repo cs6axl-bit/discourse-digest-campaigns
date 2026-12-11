@@ -2,7 +2,7 @@
 
 # name: discourse-digest-campaigns
 # about: Admin-defined digest campaigns from a SQL segment + up to 3 random topic sets (or a "regular digest" mode that sends the normal digest, with optional VSL-flow overrides for promo-digest-injector). Populate once on create; optional scheduled send_at; throttled batched sending; admin UI.
-# version: 1.13.0
+# version: 1.14.0
 # authors: you
 # required_version: 3.0.0
 
@@ -294,7 +294,27 @@ after_initialize do
       get    "/digest-campaigns/web2html-email/:id.json" => "digest_campaigns#web2html_email_html"
       get    "/digest-campaigns/productcopy-email/:id.json" => "digest_campaigns#productcopy_email_html"
       delete "/digest-campaigns/:id.json" => "digest_campaigns#destroy"
+
+      # External sends (1.14.0): non-forum contact lists + own unsubscribe list
+      get    "/digest-campaigns/ext/lists.json" => "digest_campaigns_ext#lists"
+      post   "/digest-campaigns/ext/contacts.json" => "digest_campaigns_ext#import_contacts"
+      delete "/digest-campaigns/ext/contacts.json" => "digest_campaigns_ext#delete_list"
+      get    "/digest-campaigns/ext/campaigns.json" => "digest_campaigns_ext#campaigns"
+      post   "/digest-campaigns/ext/campaigns.json" => "digest_campaigns_ext#create_campaign"
+      get    "/digest-campaigns/ext/campaigns/:key.json" => "digest_campaigns_ext#show_campaign"
+      put    "/digest-campaigns/ext/campaigns/:key/enable.json" => "digest_campaigns_ext#enable"
+      put    "/digest-campaigns/ext/campaigns/:key/disable.json" => "digest_campaigns_ext#disable"
+      post   "/digest-campaigns/ext/send-test.json" => "digest_campaigns_ext#test_send" # not ext/test.json: "/digest-campaigns/:id/test.json" above would catch it
+      get    "/digest-campaigns/ext/unsubscribes.json" => "digest_campaigns_ext#unsubscribes"
+      post   "/digest-campaigns/ext/unsubscribes.json" => "digest_campaigns_ext#add_unsubscribes"
+      delete "/digest-campaigns/ext/unsubscribes.json" => "digest_campaigns_ext#remove_unsubscribe"
     end
+
+    # External sends: public unsubscribe page / click redirect / open pixel (signed tokens, no login)
+    get  "/dcx/u/:token" => "digest_campaigns/ext_public#unsubscribe_page", constraints: { token: /[0-9a-f-]+/ }
+    post "/dcx/u/:token" => "digest_campaigns/ext_public#unsubscribe", constraints: { token: /[0-9a-f-]+/ }
+    get  "/dcx/c/:token" => "digest_campaigns/ext_public#click", constraints: { token: /[0-9a-f-]+/ }
+    get  "/dcx/o/:token" => "digest_campaigns/ext_public#open", constraints: { token: /[0-9a-f-]+/ }, defaults: { format: "gif" }
 
     # NOTE: Redirect route REMOVED to avoid /admin/digest-campaigns.json being redirected.
     # (Previously: get "/admin/digest-campaigns" => redirect("/admin/plugins/digest-campaigns"))
@@ -306,4 +326,12 @@ after_initialize do
   require_relative "app/jobs/scheduled/digest_campaign_poller"
   require_relative "app/jobs/regular/digest_campaign_send_batch"
   require_relative "app/controllers/admin/digest_campaigns_controller"
+
+  # External sends (1.14.0)
+  require_relative "lib/digest_campaigns/external"
+  require_relative "app/models/digest_campaigns/ext_campaign"
+  require_relative "app/jobs/scheduled/digest_campaign_ext_poller"
+  require_relative "app/jobs/regular/digest_campaign_ext_send_batch"
+  require_relative "app/controllers/digest_campaigns/ext_public_controller"
+  require_relative "app/controllers/admin/digest_campaigns_ext_controller"
 end

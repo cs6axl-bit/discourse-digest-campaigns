@@ -262,3 +262,25 @@ plugins:
     client: false
     type: string
 
+
+  # External sends (1.14.0): campaigns to non-forum email lists, own unsubscribe list (lib/digest_campaigns/external.rb)
+  digest_campaigns_ext_enabled:
+    default: true
+    client: false
+    type: bool
+
+  digest_campaigns_ext_per_minute:
+    default: 30
+    min: 0
+    max: 1000
+    client: false
+
+  digest_campaigns_ext_track_opens:
+    default: true
+    client: false
+    type: bool
+
+  digest_campaigns_ext_track_clicks:
+    default: true
+    client: false
+    type: bool
